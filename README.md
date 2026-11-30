@@ -1,36 +1,49 @@
 # DLSS 5 runtime companion for PBS Studio
 
 A public **PBS-SDK schema v5** plugin for [PBS Studio](https://github.com/seregonwar/PBS-Studio).
-It is the first published script plugin: the Lua program travels inside the
-manifest, and PBS Studio runs it in its sandbox with only the permissions you
-approve.
+It is a script plugin: the Lua program travels inside the manifest, and PBS
+Studio runs it in its sandbox with only the permissions you approve.
 
-The plugin is a **runtime companion** for the NVIDIA DLSS 5 *Neural Rendering*
-package — the `nvngx_dlssnr.dll` build shipped as
+The plugin is a **runtime companion and control panel** for the NVIDIA DLSS 5
+*Neural Rendering* package — the `nvngx_dlssnr.dll` build shipped as
 `nvngx_dlssnr_compat-fp16-310.9.16-cuda13.4.3`:
 
 - verifies the DLL the operator selects: existence, regular-file status, size,
   SHA-256 and the version encoded in its file name;
-- remembers the preferred upscaling mode and frame-generation preference in the
-  plugin's own 8 KiB settings store;
+- remembers the preferred style, intensity and frame-generation preference in
+  the plugin's own 8 KiB settings store;
 - shows live stream facts (resolution, decoder, graphics device, native
   enhancement time) next to the package status;
+- on PBS Studio builds with the **`api.enhancement`** host hook, turns the
+  native DLSS 5 pass on or off and applies the stored style, intensity, local
+  tone, local structure and skin values to it;
 - warns when no console is connected, offers the streaming settings shortcut and
   clears its stored checks on request.
 
-## Status and honest limits
+## How the native pass works
 
-PBS Studio has **no native plugin loader**. A schema v5 plugin is sandboxed Lua:
-it has no file writes, no process control, no network and no way to load a DLL.
-So this plugin **does not upscale frames**. It prepares and validates the DLSS 5
-runtime package and the operator's settings, and it reports readiness, which is
-what a script plugin can do today. Applying NGX itself needs a host renderer
-hook (device, command list, motion vectors and depth) that is not part of the
-plugin contract; when PBS Studio grows an enhancement hook, this plugin will
-configure it instead of only describing it.
+PBS Studio 0.7 and newer expose `pbs.enhancement.dlss5(...)` to reviewed script
+plugins. The host applies the request to its own DLSS 5 pass on the Direct3D 11
+renderer. A small, signed helper (`pbs_dlss5_host.dll`, built from
+`client/native/dlss5_host`) owns the NGX session and the D3D11/D3D12 interop;
+the plugin never loads, maps or executes a library.
 
-The DLL is **never redistributed** here: downloading NVIDIA's runtime is the
-operator's own step, and `.gitignore` rejects `*.dll`.
+The runtime path is chosen in **Image quality → DLSS 5 Neural Rendering**, the
+same place the plugin reads it from. The plugin cannot name a different DLL for
+the host to load.
+
+Requirements:
+
+- Windows, the **Direct3D 11** renderer (Automatic may choose it) and an NVIDIA
+  RTX card;
+- a driver with NGX Core installed;
+- the `nvngx_dlssnr.dll` runtime supplied by the operator. PBS Studio does not
+  download or redistribute it.
+
+DLSS 5 Neural Rendering is a same-resolution pass. It enhances detail,
+materials and lighting; PBS Studio's normal spatial upscaler still runs
+afterwards when the window is larger than the stream. It can alter text and
+HUDs, and temporal artefacts are possible on fast motion.
 
 ## Install
 
@@ -42,9 +55,11 @@ operator's own step, and `.gitignore` rejects `*.dll`.
 
 2. In PBS Studio open **Home → Plugins → Add a plugin**, choose
    `dist/plugin.json`, review the permissions and approve it.
-3. Grant the five requested permissions, then open the **DLSS 5 runtime** panel.
+3. Grant all six requested permissions, then open the **DLSS 5 runtime** panel.
 4. Paste the absolute path of your `nvngx_dlssnr.dll` and press
    **Verify DLSS package**.
+5. Set the same path in **Image quality → DLSS 5 Neural Rendering**, then use
+   **Apply to PBS Studio** in the plugin.
 
 ### Permissions
 
@@ -55,20 +70,22 @@ operator's own step, and `.gitignore` rejects `*.dll`.
 | `api.store` | Saves the path, mode and last verification result. |
 | `api.ui` | Builds this plugin's panel and shows its short messages. |
 | `api.file` | Probes the single DLL path you type: size and SHA-256 only. |
+| `api.enhancement` | Turns PBS Studio's native DLSS 5 pass on/off and tunes its closed parameter set. |
 
 Revoke any permission to stop that capability immediately; turning the plugin
-off stops its VM.
+off stops its VM. The enhancement permission cannot load or replace a DLL.
 
 ## Quickstart (Italiano)
 
 1. `python tools/build.py` genera `dist/plugin.json`.
 2. In PBS Studio: **Home → Plugins → Aggiungi un plugin**, seleziona
    `dist/plugin.json`, controlla i permessi e approva.
-3. Concedi i cinque permessi, apri il pannello **DLSS 5 runtime**, incolla il
+3. Concedi i sei permessi, apri il pannello **DLSS 5 runtime**, incolla il
    percorso assoluto di `nvngx_dlssnr.dll` e premi **Verify DLSS package**.
-4. Il plugin verifica il pacchetto (dimensione, SHA-256, versione nel nome) e
-   salva le preferenze. **Non applica DLSS ai frame**: PBS Studio non carica
-   librerie native; l'upscaling NGX richiede un hook del renderer lato host.
+4. Imposta lo stesso percorso in **Image quality → DLSS 5 Neural Rendering** e
+   premi **Apply to PBS Studio**.
+5. Il plugin configura il pass nativo; non carica la DLL da solo. Servono il
+   renderer Direct3D 11 e una GPU NVIDIA RTX.
 
 ## Development
 
@@ -80,9 +97,9 @@ git clone --depth 1 https://github.com/seregonwar/PBS-SDK /tmp/PBS-SDK
 python /tmp/PBS-SDK/scripts/validate.py dist/plugin.json
 ```
 
-The runtime itself is covered by the host's `pbs_plugin_script` suite (sandbox
-escapes, instruction and memory limits, permission denial, storage caps, widget
-budgets, click delivery and file probing).
+The host runtime is covered by PBS Studio's `pbs_plugin_script` suite
+(sandbox escapes, instruction and memory limits, permission denial, storage
+caps, widget budgets, click delivery, file probing and the DLSS 5 host API).
 
 ## Layout
 

@@ -1,15 +1,16 @@
 -- SPDX-License-Identifier: MIT
 -- DLSS 5 runtime companion for PBS Studio (schema v5 script plugin).
 --
--- This plugin verifies the NVIDIA DLSS 5 "Neural Rendering" runtime package
+-- The plugin verifies the NVIDIA DLSS 5 "Neural Rendering" runtime package
 -- (nvngx_dlssnr.dll) that the operator points it at, remembers the operator's
--- upscaling preferences and reports the state of the stream. It never loads,
--- maps or executes the library: PBS Studio has no native plugin loader, and the
--- sandbox exposes only pbs.file.probe (existence, size, SHA-256).
+-- upscaling preferences and, on a host that exposes the native enhancement
+-- hook, turns the pass on and tunes it. It never loads, maps or executes the
+-- library itself: only PBS Studio's signed helper does that.
 
 local DEFAULT_PATH = [[C:\Program Files\NVIDIA Corporation\DLSS\nvngx_dlssnr.dll]]
-local MODES = { "Quality", "Balanced", "Performance", "Ultra performance" }
-local PERMISSION_HINT = "Grant runtime.script, api.host, api.store, api.ui and api.file."
+local MODES = { "Natural", "Cinematic", "Detail" }
+local PERMISSION_HINT = "Grant runtime.script, api.host, api.store, api.ui, api.file and api.enhancement."
+local HOST_ENHANCEMENT = pbs.enhancement ~= nil and pbs.enhancement.dlss5 ~= nil
 
 local function state(key, fallback)
   local value = pbs.store.get(key)
@@ -65,6 +66,45 @@ local function summary()
          human_size(state("runtime_size", 0))
 end
 
+local function percent_value(key, fallback)
+  return state(key, math.floor(fallback * 100)) / 100
+end
+
+local function store_percent(key, value)
+  pbs.store.set(key, math.floor(value * 100 + 0.5))
+end
+
+local function enhancement_status()
+  if not HOST_ENHANCEMENT then
+    return nil
+  end
+  local ok, value = pcall(pbs.enhancement.status)
+  if not ok then
+    return nil
+  end
+  return value
+end
+
+local function apply(enabled)
+  if not HOST_ENHANCEMENT then
+    pbs.log("warn", "This PBS Studio build has no native enhancement hook.")
+    return false
+  end
+  local ok, applied = pcall(pbs.enhancement.dlss5, {
+    enabled = enabled,
+    style = state("mode", 0),
+    intensity = percent_value("intensity", 1.0),
+    local_tone = percent_value("local_tone", 1.0),
+    local_structure = percent_value("local_structure", 1.0),
+    skin = percent_value("skin", -1.0),
+  })
+  if not ok or not applied then
+    return false
+  end
+  pbs.store.set("host_enabled", enabled and 1 or 0)
+  return true
+end
+
 pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
   local verified = state("runtime_ok", 0) == 1
   pbs.ui.badge(verified and "Runtime package verified" or "Runtime package not verified",
@@ -111,6 +151,48 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
   pbs.store.set("warn_decoder", warn and 1 or 0)
   pbs.ui.note("Mode: " .. MODES[mode + 1] .. " - frame generation " ..
               (frame_generation and "preferred" or "off") .. ".")
+  local intensity = pbs.ui.slider("intensity", "Intensity", 0, 2, 0.05,
+      percent_value("intensity", 1.0))
+  store_percent("intensity", intensity)
+  local local_tone = pbs.ui.slider("local_tone", "Local tone", 0, 2, 0.05,
+      percent_value("local_tone", 1.0))
+  store_percent("local_tone", local_tone)
+  local local_structure = pbs.ui.slider("local_structure", "Local structure", 0, 2, 0.05,
+      percent_value("local_structure", 1.0))
+  store_percent("local_structure", local_structure)
+  local skin = pbs.ui.slider("skin", "Skin structure", -1, 2, 0.05,
+      percent_value("skin", -1.0))
+  store_percent("skin", skin)
+
+  if HOST_ENHANCEMENT then
+    local status = enhancement_status()
+    if status == nil then
+      pbs.ui.badge("Grant api.enhancement to control the native pass", "warn")
+    else
+      pbs.ui.badge(status.active and "PBS Studio is applying this pass" or
+                    status.available and "Ready in PBS Studio" or "Native pass unavailable",
+                  status.active and "good" or status.available and "info" or "warn")
+      if status.detail ~= nil and status.detail ~= "" then
+        pbs.ui.note(status.detail)
+      end
+    end
+    if pbs.ui.button("apply", "Apply to PBS Studio") then
+      if apply(true) then
+        pbs.notify("DLSS 5", "Applied to PBS Studio.")
+      else
+        pbs.notify("DLSS 5", "PBS Studio refused the setting.")
+      end
+    end
+    if pbs.ui.button("disable", "Turn off in PBS Studio") then
+      apply(false)
+      pbs.notify("DLSS 5", "Disabled in PBS Studio.")
+    end
+    pbs.ui.note("The runtime path above must match the file chosen in PBS Studio's Image quality page. "
+                .. "The plugin never supplies a DLL to the host.")
+  else
+    pbs.ui.note("This PBS Studio build has no native enhancement hook. The plugin verifies the runtime "
+                .. "and stores preferences only.")
+  end
 
   if warn and verified and pbs.metric("console.connected") ~= true then
     pbs.ui.badge("No console connected: preferences are stored but unused right now.", "info")
@@ -124,16 +206,12 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
   end
   if pbs.ui.button("reset", "Forget saved checks") then
     for _, key in ipairs({ "runtime_ok", "runtime_version", "runtime_size",
-                           "runtime_sha256", "checks" }) do
+                           "runtime_sha256", "checks", "host_enabled" }) do
       pbs.store.set(key, nil)
     end
     pbs.notify("DLSS 5", "Saved checks cleared.")
   end
-
-  pbs.ui.note("PBS Studio does not load native libraries. This plugin prepares and " ..
-              "verifies the DLSS 5 runtime and your preferences; frame-level NGX " ..
-              "processing needs a host renderer hook that is not part of this plugin.")
-end, "Verifies the NVIDIA DLSS 5 runtime package and remembers upscaling preferences.")
+end, "Verifies the NVIDIA DLSS 5 runtime package and configures the host's native pass.")
 
 if select("#", pbs.api_version) > 0 and pbs.api_version ~= 2 then
   pbs.log("error", "This plugin expects script API 2 (" .. PERMISSION_HINT .. ")")
