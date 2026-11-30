@@ -28,9 +28,11 @@ renderer. A small, signed helper (`pbs_dlss5_host.dll`, built from
 `client/native/dlss5_host`) owns the NGX session and the D3D11/D3D12 interop;
 the plugin never loads, maps or executes a library.
 
-The runtime path is chosen in **Image quality → DLSS 5 Neural Rendering**, the
-same place the plugin reads it from. The plugin cannot name a different DLL for
-the host to load.
+The plugin verifies the runtime path and sends it with the apply request; it
+asks you to verify again when the path changes. PBS Studio accepts only an
+absolute regular file named `nvngx_dlssnr.dll`; it still owns the NGX session
+and never loads an arbitrary library supplied by a plugin. The Image quality
+page only tunes the pass.
 
 Requirements:
 
@@ -58,8 +60,8 @@ HUDs, and temporal artefacts are possible on fast motion.
 3. Grant all six requested permissions, then open the **DLSS 5 runtime** panel.
 4. Paste the absolute path of your `nvngx_dlssnr.dll` and press
    **Verify DLSS package**.
-5. Set the same path in **Image quality → DLSS 5 Neural Rendering**, then use
-   **Apply to PBS Studio** in the plugin.
+5. Press **Apply to PBS Studio**. The plugin sends the verified path to the
+   host; the Image quality page only controls the look of the pass.
 
 ### Permissions
 
@@ -70,10 +72,11 @@ HUDs, and temporal artefacts are possible on fast motion.
 | `api.store` | Saves the path, mode and last verification result. |
 | `api.ui` | Builds this plugin's panel and shows its short messages. |
 | `api.file` | Probes the single DLL path you type: size and SHA-256 only. |
-| `api.enhancement` | Turns PBS Studio's native DLSS 5 pass on/off and tunes its closed parameter set. |
+| `api.enhancement` | Turns PBS Studio's native DLSS 5 pass on/off, tunes its closed parameter set and supplies the verified runtime path. |
 
 Revoke any permission to stop that capability immediately; turning the plugin
-off stops its VM. The enhancement permission cannot load or replace a DLL.
+off stops its VM. The enhancement permission can name only the verified
+`nvngx_dlssnr.dll`; it cannot load or replace arbitrary DLLs.
 
 ## Quickstart (Italiano)
 
@@ -82,8 +85,8 @@ off stops its VM. The enhancement permission cannot load or replace a DLL.
    `dist/plugin.json`, controlla i permessi e approva.
 3. Concedi i sei permessi, apri il pannello **DLSS 5 runtime**, incolla il
    percorso assoluto di `nvngx_dlssnr.dll` e premi **Verify DLSS package**.
-4. Imposta lo stesso percorso in **Image quality → DLSS 5 Neural Rendering** e
-   premi **Apply to PBS Studio**.
+4. Premi **Apply to PBS Studio**: il plugin invia al host il percorso verificato.
+   La pagina Image quality serve solo a regolare l'aspetto del pass.
 5. Il plugin configura il pass nativo; non carica la DLL da solo. Servono il
    renderer Direct3D 11 e una GPU NVIDIA RTX.
 

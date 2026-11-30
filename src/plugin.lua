@@ -90,6 +90,11 @@ local function apply(enabled)
     pbs.log("warn", "This PBS Studio build has no native enhancement hook.")
     return false
   end
+  local runtime = state("path", DEFAULT_PATH)
+  if enabled and state("runtime_ok", 0) ~= 1 then
+    pbs.log("warn", "Verify the DLSS 5 runtime package before applying it.")
+    return false
+  end
   local ok, applied = pcall(pbs.enhancement.dlss5, {
     enabled = enabled,
     style = state("mode", 0),
@@ -97,6 +102,7 @@ local function apply(enabled)
     local_tone = percent_value("local_tone", 1.0),
     local_structure = percent_value("local_structure", 1.0),
     skin = percent_value("skin", -1.0),
+    runtime = runtime,
   })
   if not ok or not applied then
     return false
@@ -117,6 +123,10 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
   pbs.ui.metric("stream.enhancement_ms", "Native enhancement")
 
   local path = pbs.ui.input("path", "nvngx_dlssnr.dll path", state("path", DEFAULT_PATH))
+  if path ~= state("path", DEFAULT_PATH) then
+    pbs.store.set("runtime_ok", 0)
+    pbs.store.set("runtime_sha256", "")
+  end
   pbs.store.set("path", path)
   pbs.ui.note("Absolute path only. The plugin reads the size and SHA-256; it never loads the library.")
 
@@ -187,8 +197,8 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
       apply(false)
       pbs.notify("DLSS 5", "Disabled in PBS Studio.")
     end
-    pbs.ui.note("The runtime path above must match the file chosen in PBS Studio's Image quality page. "
-                .. "The plugin never supplies a DLL to the host.")
+    pbs.ui.note("Apply sends the verified runtime path to PBS Studio. The host accepts only an absolute "
+                .. "nvngx_dlssnr.dll and still owns the NGX session.")
   else
     pbs.ui.note("This PBS Studio build has no native enhancement hook. The plugin verifies the runtime "
                 .. "and stores preferences only.")
