@@ -88,12 +88,12 @@ end
 local function apply(enabled)
   if not HOST_ENHANCEMENT then
     pbs.log("warn", "This PBS Studio build has no native enhancement hook.")
-    return false
+    return false, "host"
   end
   local runtime = state("path", DEFAULT_PATH)
   if enabled and state("runtime_ok", 0) ~= 1 then
     pbs.log("warn", "Verify the DLSS 5 runtime package before applying it.")
-    return false
+    return false, "verify"
   end
   local ok, applied = pcall(pbs.enhancement.dlss5, {
     enabled = enabled,
@@ -105,7 +105,7 @@ local function apply(enabled)
     runtime = runtime,
   })
   if not ok or not applied then
-    return false
+    return false, "host"
   end
   pbs.store.set("host_enabled", enabled and 1 or 0)
   return true
@@ -152,15 +152,16 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
   pbs.ui.separator()
   local mode = pbs.ui.combo("mode", "Preferred upscaling mode", MODES, state("mode", 0))
   pbs.store.set("mode", mode)
-  local frame_generation = pbs.ui.checkbox("frame_generation",
-      "Frame generation preferred", state("frame_generation", 0) == 1)
-  pbs.store.set("frame_generation", frame_generation and 1 or 0)
   local warn = pbs.ui.checkbox("warn_decoder",
       "Warn when the decoder is not a good DLSS candidate",
       state("warn_decoder", 1) == 1)
   pbs.store.set("warn_decoder", warn and 1 or 0)
-  pbs.ui.note("Mode: " .. MODES[mode + 1] .. " - frame generation " ..
-              (frame_generation and "preferred" or "off") .. ".")
+  pbs.ui.note("Mode: " .. MODES[mode + 1] .. ".")
+  pbs.ui.note("Experimental: DLSS 5 expects motion vectors, depth and camera jitter from a game engine. "
+              .. "A compressed stream has none, so text and HUDs can change and fast motion can ghost; "
+              .. "this is not a PBS Studio defect.")
+  pbs.ui.note("Frame generation needs Vulkan and DLSS 5 needs Direct3D 11; turn frame generation off "
+              .. "to use DLSS 5.")
   local intensity = pbs.ui.slider("intensity", "Intensity", 0, 2, 0.05,
       percent_value("intensity", 1.0))
   store_percent("intensity", intensity)
@@ -187,8 +188,11 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
       end
     end
     if pbs.ui.button("apply", "Apply to PBS Studio") then
-      if apply(true) then
+      local applied, reason = apply(true)
+      if applied then
         pbs.notify("DLSS 5", "Applied to PBS Studio.")
+      elseif reason == "verify" then
+        pbs.notify("DLSS 5", "Verify the runtime package first.")
       else
         pbs.notify("DLSS 5", "PBS Studio refused the setting.")
       end

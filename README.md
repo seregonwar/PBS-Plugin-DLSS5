@@ -10,8 +10,8 @@ The plugin is a **runtime companion and control panel** for the NVIDIA DLSS 5
 
 - verifies the DLL the operator selects: existence, regular-file status, size,
   SHA-256 and the version encoded in its file name;
-- remembers the preferred style, intensity and frame-generation preference in
-  the plugin's own 8 KiB settings store;
+- remembers the preferred style, intensity, local tone, local structure and
+  skin values in the plugin's own 8 KiB settings store;
 - shows live stream facts (resolution, decoder, graphics device, native
   enhancement time) next to the package status;
 - on PBS Studio builds with the **`api.enhancement`** host hook, turns the
@@ -42,10 +42,24 @@ Requirements:
 - the `nvngx_dlssnr.dll` runtime supplied by the operator. PBS Studio does not
   download or redistribute it.
 
-DLSS 5 Neural Rendering is a same-resolution pass. It enhances detail,
-materials and lighting; PBS Studio's normal spatial upscaler still runs
-afterwards when the window is larger than the stream. It can alter text and
-HUDs, and temporal artefacts are possible on fast motion.
+DLSS 5 Neural Rendering is a same-resolution pass; PBS Studio's normal spatial
+upscaler still runs afterwards when the window is larger than the stream.
+
+## Limits
+
+DLSS 5 Neural Rendering was trained inside a game engine. It expects motion
+vectors, depth and camera jitter, which tell it what moved, where geometry is
+and which detail is missing. A compressed H.264/HEVC stream carries none of
+that, so the model can invent detail over compression blocks, alter text and
+HUDs, and leave trails or ghosting when the scene moves. These artefacts are
+not caused by PBS Studio's upscaler and cannot be fixed in PBS Studio code: the
+input the model expects is not in the video.
+
+Frame generation and DLSS 5 are also mutually exclusive. NVIDIA's DLSS Frame
+Generation uses Vulkan (or Direct3D 12), while PBS Studio's DLSS 5 path uses
+Direct3D 11, and PBS Studio runs one renderer at a time. Turn frame generation
+off and use Direct3D 11 to run DLSS 5; with frame generation on, DLSS 5 stays
+unavailable.
 
 ## Install
 
@@ -89,6 +103,9 @@ off stops its VM. The enhancement permission can name only the verified
    La pagina Image quality serve solo a regolare l'aspetto del pass.
 5. Il plugin configura il pass nativo; non carica la DLL da solo. Servono il
    renderer Direct3D 11 e una GPU NVIDIA RTX.
+6. DLSS 5 è sperimentale sul video: senza motion vector e depth può alterare
+   testo/HUD e lasciare scie sul movimento. La frame generation usa Vulkan e
+   non può funzionare insieme a DLSS 5, che richiede Direct3D 11.
 
 ## Development
 
