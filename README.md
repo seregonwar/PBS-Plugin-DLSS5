@@ -23,8 +23,9 @@ The plugin is a **runtime companion and control panel** for the NVIDIA DLSS 5
 ## How the native pass works
 
 PBS Studio 0.7 and newer expose `pbs.enhancement.dlss5(...)` to reviewed script
-plugins. The host applies the request to its own DLSS 5 pass on the Direct3D 11
-renderer. A small, signed helper (`pbs_dlss5_host.dll`, built from
+plugins. The host applies the request to its own DLSS 5 pass, directly on the
+Direct3D 11 renderer or through an experimental Direct3D 11 interop bridge on
+Vulkan. A small, signed helper (`pbs_dlss5_host.dll`, built from
 `client/native/dlss5_host`) owns the NGX session and the D3D11/D3D12 interop;
 the plugin never loads, maps or executes a library.
 
@@ -36,8 +37,8 @@ page only tunes the pass.
 
 Requirements:
 
-- Windows, the **Direct3D 11** renderer (Automatic may choose it) and an NVIDIA
-  RTX card;
+- Windows and an NVIDIA RTX card, with either the **Direct3D 11** renderer or
+  the experimental Vulkan interop bridge;
 - a driver with NGX Core installed;
 - the `nvngx_dlssnr.dll` runtime supplied by the operator. PBS Studio does not
   download or redistribute it.
@@ -55,11 +56,13 @@ HUDs, and leave trails or ghosting when the scene moves. These artefacts are
 not caused by PBS Studio's upscaler and cannot be fixed in PBS Studio code: the
 input the model expects is not in the video.
 
-Frame generation and DLSS 5 are also mutually exclusive. NVIDIA's DLSS Frame
-Generation uses Vulkan (or Direct3D 12), while PBS Studio's DLSS 5 path uses
-Direct3D 11, and PBS Studio runs one renderer at a time. Turn frame generation
-off and use Direct3D 11 to run DLSS 5; with frame generation on, DLSS 5 stays
-unavailable.
+Frame generation normally uses Vulkan while DLSS 5 used Direct3D 11. PBS Studio
+can now run DLSS 5 through an experimental Direct3D 11 interop bridge on the
+Vulkan renderer, so 2x/3x/4x frame generation can stay on. The bridge copies
+each picture between the two APIs and synchronizes them on the CPU, which adds
+latency; if it cannot start, PBS Studio falls back to plain Vulkan. Artefacts
+from the missing motion/depth data remain, and frame generation can amplify
+them.
 
 ## Install
 
@@ -101,11 +104,12 @@ off stops its VM. The enhancement permission can name only the verified
    percorso assoluto di `nvngx_dlssnr.dll` e premi **Verify DLSS package**.
 4. Premi **Apply to PBS Studio**: il plugin invia al host il percorso verificato.
    La pagina Image quality serve solo a regolare l'aspetto del pass.
-5. Il plugin configura il pass nativo; non carica la DLL da solo. Servono il
-   renderer Direct3D 11 e una GPU NVIDIA RTX.
+5. Il plugin configura il pass nativo; non carica la DLL da solo. Servono una
+   GPU NVIDIA RTX e il renderer Direct3D 11 oppure il bridge Vulkan sperimentale.
 6. DLSS 5 è sperimentale sul video: senza motion vector e depth può alterare
-   testo/HUD e lasciare scie sul movimento. La frame generation usa Vulkan e
-   non può funzionare insieme a DLSS 5, che richiede Direct3D 11.
+   testo/HUD e lasciare scie sul movimento. Sul renderer Vulkan passa da un
+   bridge Direct3D 11 sperimentale, quindi la frame generation può restare
+   attiva; il bridge aggiunge copie GPU e latenza.
 
 ## Development
 

@@ -160,8 +160,8 @@ pbs.ui.panel("dlss5", "DLSS 5 runtime", function()
   pbs.ui.note("Experimental: DLSS 5 expects motion vectors, depth and camera jitter from a game engine. "
               .. "A compressed stream has none, so text and HUDs can change and fast motion can ghost; "
               .. "this is not a PBS Studio defect.")
-  pbs.ui.note("Frame generation needs Vulkan and DLSS 5 needs Direct3D 11; turn frame generation off "
-              .. "to use DLSS 5.")
+  pbs.ui.note("On Vulkan, DLSS 5 runs through an experimental Direct3D 11 interop bridge; frame "
+              .. "generation can stay on. The bridge adds GPU copies and latency.")
   local intensity = pbs.ui.slider("intensity", "Intensity", 0, 2, 0.05,
       percent_value("intensity", 1.0))
   store_percent("intensity", intensity)
